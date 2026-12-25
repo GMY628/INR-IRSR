@@ -6,18 +6,12 @@
 
 **AAAI 2027**
 
-Haiyu Song¹ · Mingyu Ge¹ · Zeyu Wang¹ · Tao Ning¹ · Haoran Duan²
-
-<sub>¹ Dalian Minzu University &nbsp;&nbsp; ² Tsinghua University</sub>
-
 <br>
 
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.6%2B-EE4C2C?logo=pytorch&logoColor=white)](#quick-start)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](#quick-start)
 [![License](https://img.shields.io/badge/License-MIT-287C70)](LICENSE)
 [![Weights](https://img.shields.io/badge/Weights-Download-475569)](#model-weights)
-
-[Overview](#overview) · [Pipeline](#pipeline) · [Quick start](#quick-start) · [Training](#training) · [Batch inference](#batch-inference) · [Citation](#citation)
 
 </div>
 
@@ -72,10 +66,7 @@ python demo.py --model weights/FT120.pth --input lr.png --output results/custom.
 
 [Download FT120.pth](https://github.com/GMY628/INR-IRSR/raw/refs/heads/main/weights/FT120.pth)
 
-Place the file in `weights/`. It contains **22,323,847 learned parameters**.
-
-> [!NOTE]
-> The local M3FD and RoadScene examples overlap with the training data. Use a separate, unseen test set to measure generalization.
+Place the file in `weights/`.
 
 <details>
 <summary><b>Load the weights in Python</b></summary>
