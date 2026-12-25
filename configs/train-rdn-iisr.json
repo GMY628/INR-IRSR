@@ -1,0 +1,37 @@
+{
+  "model": {
+    "channels": 64,
+    "blocks": 16,
+    "layers": 8,
+    "growth": 64,
+    "hidden": 32,
+    "depth": 4,
+    "sigmas": [
+      0.5,
+      1.0,
+      2.0
+    ],
+    "delta": 0.5
+  },
+  "data": {
+    "patch": 64,
+    "scales": [
+      2,
+      4
+    ],
+    "count": 4096,
+    "degradation": "difiisr"
+  },
+  "batch_size": 2,
+  "epochs": 1000,
+  "lr": 0.001,
+  "weight_decay": 0.01,
+  "seed": 42,
+  "train_dataset": "splits/train.txt",
+  "val_dataset": "splits/val.txt",
+  "epoch_val": 1,
+  "epoch_save": 100,
+  "val_scale": 4,
+  "chunk": 32768,
+  "multi_step_lr": null
+}

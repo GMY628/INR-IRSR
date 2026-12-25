@@ -1,0 +1,14 @@
+{
+  "test_dataset": "splits/m3fd.txt",
+  "scales": [
+    2,
+    2.5,
+    3,
+    3.5,
+    4,
+    6,
+    8
+  ],
+  "chunk": 32768,
+  "output": "results/m3fd"
+}
