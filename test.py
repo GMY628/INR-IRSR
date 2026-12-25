@@ -1,54 +1,61 @@
-"""Evaluate a single trained INR-IISR model across output scales."""
+"""Save super-resolved infrared images as grayscale PNGs."""
 import argparse
-import csv
-import json
+import math
 from pathlib import Path
 
 import torch
 
-from iisr.data import files
-from iisr.evaluation import evaluate, load_model, means
+from iisr.data import files, read, resize, save, tensor
+from iisr.evaluation import load_model
 
 
+def paired_lr(folder, path, scale):
+    for name in (f"{path.stem}x{scale:g}.png", f"{path.stem}_x{scale:g}.png", path.name):
+        candidate = folder / name
+        if candidate.is_file():
+            return tensor(read(candidate))
+    raise FileNotFoundError(f"No x{scale:g} input for {path.name} in {folder}")
+
+
+@torch.inference_mode()
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--config", type=Path, default=Path("configs/test-m3fd.json"))
-    p.add_argument("--model", required=True)
-    p.add_argument("--input", help="HR folder or manifest")
-    p.add_argument("--lr-dir", help="Paired LR directory, optionally containing {scale}")
-    p.add_argument("--out", type=Path)
-    p.add_argument("--scale", type=float, nargs="+")
-    p.add_argument("--chunk", type=int)
-    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    p.add_argument("--lpips", action="store_true", help="Include LPIPS at x4")
-    p.add_argument("--save", action="store_true", help="Save reconstructed PNGs")
-    args = p.parse_args()
-    cfg = json.loads(args.config.read_text(encoding="utf-8-sig"))
-    paths = files(args.input or cfg["test_dataset"])
-    scales = args.scale or cfg["scales"]
-    out = args.out or Path(cfg["output"])
-    out.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", default="weights/FT120.pth")
+    parser.add_argument("--lr-dir", help="LR folder, optionally containing {scale}")
+    parser.add_argument("--input", help="HR folder or manifest for exact output sizes. "
+                        "Without --lr-dir, generate LR inputs by bicubic downsampling.")
+    parser.add_argument("--out", type=Path, default=Path("results"))
+    parser.add_argument("--scale", type=float, nargs="+", default=[4])
+    parser.add_argument("--chunk", type=int, default=32768)
+    parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    parser.add_argument("--save", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if not (args.lr_dir or args.input):
+        parser.error("Specify --lr-dir or --input")
+    if args.chunk < 1 or any(not math.isfinite(s) or s <= 0 for s in args.scale):
+        parser.error("Chunk size and scales must be positive and finite")
+
     model = load_model(args.model, args.device)
-    perceptual = None
-    if args.lpips:
-        if 4 not in scales:
-            p.error("--lpips requires scale 4")
-        import lpips
-        perceptual = lpips.LPIPS(net="alex").to(args.device).eval()
-    with (out / "metrics.csv").open("w", newline="", encoding="utf8") as f:
-        writer = csv.writer(f)
-        writer.writerow(["scale", "image", "PSNR", "SSIM", "LPIPS"])
-        for scale in scales:
-            folder = out / f"x{scale:g}" if args.save else None
-            lr_dir = args.lr_dir.format(scale=f"{scale:g}") if args.lr_dir else None
-            rows = evaluate(model, paths, scale, args.chunk or cfg["chunk"], folder,
-                            perceptual if scale == 4 else None, lr_dir)
-            writer.writerows((scale, *row) for row in rows)
-            psnr, ssim, distance = means(rows)
-            writer.writerow([scale, "MEAN", psnr, ssim, distance])
-            f.flush()
-            print(f"x{scale:g} PSNR={psnr:.4f} SSIM={ssim:.6f}" +
-                  (f" LPIPS={distance:.5f}" if distance is not None else ""), flush=True)
+    for scale in args.scale:
+        folder = Path(args.lr_dir.format(scale=f"{scale:g}")) if args.lr_dir else None
+        paths = files(args.input or folder)
+        output = args.out / f"x{scale:g}"
+        for path in paths:
+            image = read(path)
+            if args.input:
+                size = image.size[::-1]
+                if folder is None:
+                    lr = resize(image, tuple(max(1, round(n / scale)) for n in size))
+                else:
+                    lr = paired_lr(folder, path, scale)
+                    if any(abs(a - b / scale) > 1 for a, b in zip(lr.shape[-2:], size)):
+                        raise ValueError(f"Unexpected LR size for {path.name} at x{scale:g}")
+            else:
+                lr = tensor(image)
+                size = tuple(max(1, round(n * scale)) for n in image.size[::-1])
+            sr = model.render(lr[None].to(args.device), size, args.chunk)
+            save(sr, output / (path.stem + ".png"))
+        print(f"Saved {len(paths)} images to {output}", flush=True)
 
 
 if __name__ == "__main__":

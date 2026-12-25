@@ -15,9 +15,9 @@ Haiyu Song¹ · Mingyu Ge¹ · Zeyu Wang¹ · Tao Ning¹ · Haoran Duan²
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.6%2B-EE4C2C?logo=pytorch&logoColor=white)](#quick-start)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](#quick-start)
 [![License](https://img.shields.io/badge/License-MIT-287C70)](LICENSE)
-[![Weights](https://img.shields.io/badge/Weights-FT120-475569)](weights/README.md)
+[![Weights](https://img.shields.io/badge/Weights-Download-475569)](#model-weights)
 
-[Overview](#overview) · [Pipeline](#pipeline) · [Quick start](#quick-start) · [Training](#training) · [Evaluation](#evaluation) · [Citation](#citation)
+[Overview](#overview) · [Pipeline](#pipeline) · [Quick start](#quick-start) · [Training](#training) · [Batch inference](#batch-inference) · [Citation](#citation)
 
 </div>
 
@@ -55,7 +55,6 @@ Use Python 3.10+ and PyTorch 2.6+. For GPU acceleration, install a CUDA-enabled 
 git clone https://github.com/GMY628/INR-IRSR.git
 cd INR-IRSR
 python -m pip install -r requirements.txt
-python -m unittest -v
 ```
 
 ### Reconstruct an image
@@ -69,17 +68,17 @@ python demo.py --model weights/FT120.pth --input lr.png --output results/custom.
 
 `--size` takes height followed by width. The scripts select CUDA when available. Use `--device cpu` to run on CPU. Reduce `--chunk` from 32768 to limit decoder memory.
 
-### FT120 weights
+### Model weights
 
-[Download FT120.pth](https://github.com/GMY628/INR-IRSR/raw/refs/heads/main/weights/FT120.pth) · [Model card](weights/README.md) · [SHA-256](weights/SHA256SUMS)
+[Download FT120.pth](https://github.com/GMY628/INR-IRSR/raw/refs/heads/main/weights/FT120.pth)
 
-FT120 contains **22,323,847 learned parameters** from the exponential moving average at fine-tuning epoch 120. The file contains only named tensors. If you download it separately, place it in `weights/`.
+Place the file in `weights/`. It contains **22,323,847 learned parameters**.
 
-> [!IMPORTANT]
-> FT120 was fine-tuned on 653 images, including all 10 M3FD and 20 RoadScene references in our local evaluation folders. Scores on those images measure training-set reconstruction. Use previously unseen images to evaluate generalization. For a clean benchmark, train from scratch on disjoint splits.
+> [!NOTE]
+> The local M3FD and RoadScene examples overlap with the training data. Use a separate, unseen test set to measure generalization.
 
 <details>
-<summary><b>Load FT120 in Python</b></summary>
+<summary><b>Load the weights in Python</b></summary>
 
 ```python
 import torch
@@ -102,13 +101,9 @@ Use float32 inputs shaped `[B, 1, H, W]` in [0, 1]. For differentiable point que
 
 ### Prepare the data
 
-Supply two flat directories of infrared HR images. RGB files are converted to grayscale. Convert higher bit depths with a fixed sensor range before use. The baseline requires at least 256 pixels along each dimension.
+Prepare separate sets of 8-bit infrared HR images for training and validation. The baseline requires images at least 256 pixels wide and tall. RGB inputs are converted to grayscale.
 
-```bash
-python split.py data/M3FD/Ir data/RoadScene/Ir --seed 42 --val-count 10
-```
-
-The split tool writes four manifests under a new `splits/` directory. It reserves 20 test images per dataset and 10 additional M3FD images for validation. The remaining M3FD images are used for training. The original images stay in place. Check for duplicate content across folders before training.
+List one image path per line in `splits/train.txt` and `splits/val.txt`. Paths can be absolute or relative to the manifest. Alternatively, set `train_dataset` and `val_dataset` in the configuration to two image directories.
 
 ### Train from scratch
 
@@ -122,19 +117,15 @@ Each epoch samples a crop per image, a continuous scale in [2, 4] and 4,096 quer
 | --- | --- |
 | [Bicubic](configs/train-m3fd-bicubic.json) | Default baseline with AdamW, batch size 8, initial learning rate 1e-4 and EMA decay 0.999. |
 | [Degradation](configs/train-rdn-iisr.json) | Variable-scale grayscale adaptation of DifIISR with blur, resampling, noise and JPEG compression. |
-| [Fine-tuning](configs/finetune.json) | Mixed patch sizes, stratified scales, gradient-guided query sampling and L1 + 10 × MSE. |
-
-These recipes provide starting points for new experiments. The [model card](weights/README.md) describes how the historical FT120 run changed over time.
 
 <details>
-<summary><b>Resume, fine-tune and inspect checkpoints</b></summary>
+<summary><b>Resume training and inspect checkpoints</b></summary>
 
 ```bash
 python train.py --config configs/train-m3fd-bicubic.json --out save/rdn-iisr --resume
-python train.py --config configs/finetune.json --out save/finetune
 ```
 
-The first command restores AdamW and the scheduler from `epoch-last.pth`. The second starts a new run from `save/rdn-iisr/epoch-best.pth`. To initialize from FT120 instead, set `pretrained` to `weights/FT120.pth` in the fine-tuning configuration.
+The trainer restores the model, AdamW optimizer and scheduler from `epoch-last.pth`.
 
 | Output | Contents |
 | --- | --- |
@@ -147,24 +138,18 @@ Use `--epochs 1 --workers 0` for a short check. The trainer clips the global gra
 
 </details>
 
-## Evaluation
+## Batch inference
 
-Evaluate at **2×, 2.5×, 3×, 3.5×, 4×, 6× and 8×**. The following commands use your own trained checkpoint and the manifests from `split.py`.
-
-```bash
-python test.py --config configs/test-m3fd.json --model save/rdn-iisr/epoch-best.pth --save
-python test.py --config configs/test-roadscene.json --model save/rdn-iisr/epoch-best.pth
-```
-
-For existing LR/HR pairs, supply both folders. For `a.png` in HR, the loader checks `ax4.png`, `a_x4.png` and `a.png` in LR, in that order.
+Run `test.py` on a folder of low-resolution images. It saves grayscale PNGs in one directory per scale, such as `results/x4/`. No reference images are required.
 
 ```bash
-python test.py --model weights/FT120.pth --input data/HR --lr-dir data/LR/X4 --scale 4 --out results/paired --save
+python test.py --lr-dir data/LR --scale 4 --out results
+python test.py --lr-dir data/LR --scale 2 2.5 3 3.5 4 6 8 --out results
 ```
 
-- **Inputs.** Without `--lr-dir`, Pillow bicubic downsampling generates LR images. Each dimension is rounded independently. Reconstruction uses the exact HR size.
-- **Metrics.** PSNR and SSIM use floating-point grayscale intensities clipped to [0, 1] without border shaving. SSIM uses an 11×11 valid Gaussian window with σ = 1.5. For optional LPIPS at 4×, install `lpips` and a compatible torchvision build, then add `--lpips`.
-- **Outputs.** Each run writes per-image results and scale means to `metrics.csv` in the output directory. Use `--save` for reconstructed PNGs and a distinct `--out` to preserve earlier results.
+The default model is `weights/FT120.pth`. To use your own checkpoint, pass `--model save/rdn-iisr/epoch-best.pth`.
+
+For paired images, add `--input data/HR` to match the exact reference dimensions. For example, `data/HR/scene.png` matches `scenex4.png`, `scene_x4.png` or `scene.png` in the LR folder. Using `--input` alone creates LR inputs by bicubic downsampling.
 
 ## Citation
 
@@ -183,4 +168,4 @@ If you use this work in your research, please cite the paper.
 
 The encoder builds on [LIIF](https://github.com/yinboc/liif) and the degradation pipeline draws on [DifIISR](https://github.com/zirui0625/DifIISR). We thank the authors for sharing their implementations.
 
-The [MIT license](LICENSE) covers the new code and FT120 weights. The same file includes the BSD 3-Clause notice for LIIF and the MIT notice for DifIISR. Dataset and paper figure rights remain with their respective owners.
+The [MIT license](LICENSE) covers the new code and model weights. The same file includes the BSD 3-Clause notice for LIIF and the MIT notice for DifIISR. Dataset and paper figure rights remain with their respective owners.
