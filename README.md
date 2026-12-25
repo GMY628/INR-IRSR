@@ -104,10 +104,6 @@ python train.py --config configs/train-m3fd-bicubic.json --out save/rdn-iisr
 
 Each epoch samples a crop per image, a continuous scale in [2, 4] and 4,096 queries. The default recipe uses 64×64 LR crops and an L1 objective.
 
-| Configuration | Purpose |
-| --- | --- |
-| [Bicubic](configs/train-m3fd-bicubic.json) | Default baseline with AdamW, batch size 8, initial learning rate 1e-4 and EMA decay 0.999. |
-| [Degradation](configs/train-rdn-iisr.json) | Variable-scale grayscale adaptation of DifIISR with blur, resampling, noise and JPEG compression. |
 
 <details>
 <summary><b>Resume training and inspect checkpoints</b></summary>
