@@ -1,5 +1,5 @@
 """Single-channel feature extractor adapted from yinboc/liif models/rdn.py.
-See LICENSE-LIIF. Default dimensions and parameter names follow RDN-B.
+See the LIIF notice in LICENSE. Default dimensions and parameter names follow RDN-B.
 """
 import torch
 from torch import nn
