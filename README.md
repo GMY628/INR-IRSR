@@ -150,9 +150,3 @@ If you use this work in your research, please cite the paper.
   year      = {2027}
 }
 ```
-
-## Acknowledgements and license
-
-The encoder builds on [LIIF](https://github.com/yinboc/liif) and the degradation pipeline draws on [DifIISR](https://github.com/zirui0625/DifIISR). We thank the authors for sharing their implementations.
-
-The [MIT license](LICENSE) covers the new code and model weights. The same file includes the BSD 3-Clause notice for LIIF and the MIT notice for DifIISR. Dataset and paper figure rights remain with their respective owners.
